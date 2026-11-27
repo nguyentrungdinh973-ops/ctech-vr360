@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CTECH VR360 - Trang Quản Trị CMS</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <style>
+    :root {
+      --primary: #15803d;
+      --primary-hover: #166534;
+      --primary-light: #dcfce7;
+      --danger: #dc2626;
+      --bg: #f3f6f4;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+
+    /* Login */
+    #login-section {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+      background: linear-gradient(135deg, #14532d 0%, #16a34a 100%);
+    }
+    .login-card {
+      background: #fff; width: 100%; max-width: 400px; padding: 32px; border-radius: 16px;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+    }
+    .login-card h2 { margin: 0 0 6px; color: var(--primary); text-align: center; }
+    .login-card p { margin: 0 0 24px; color: var(--muted); text-align: center; font-size: 14px; }
+
+    /* Layout Admin */
+    #admin-section { display: none; min-height: 100vh; }
+    header {
+      background: var(--primary); color: #fff; padding: 14px 24px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    .header-actions { display: flex; align-items: center; gap: 12px; font-size: 14px; }
+
+    .container { max-width: 1200px; margin: 24px auto; padding: 0 16px; }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 10px 18px; border: 1px solid var(--border); background: #fff; border-radius: 10px;
+      cursor: pointer; font-weight: 600; color: var(--text); transition: 0.2s;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    .card {
+      background: var(--card); border-radius: 14px; padding: 20px; margin-bottom: 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04); border: 1px solid var(--border);
+    }
+    .card h3 { margin: 0 0 16px; color: var(--primary); font-size: 17px; }
+
+    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+    .form-group.full { grid-column: 1 / -1; }
+    label { font-size: 13px; font-weight: 600; color: #374151; }
+    input, select, textarea {
+      padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; width: 100%;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+
+    .btn {
+      padding: 10px 16px; border: none; border-radius: 8px; cursor: pointer;
+      font-weight: 600; font-size: 14px; transition: 0.2s;
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-secondary { background: #e5e7eb; color: #111827; }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 6px 10px; font-size: 12px; }
+    .btn-outline { background: transparent; border: 1px solid #fff; color: #fff; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { background: #f9fafb; color: #374151; font-weight: 600; }
+    .badge {
+      display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--primary-light); color: var(--primary);
+    }
+    .actions { display: flex; gap: 6px; }
+    .status-msg { margin-top: 10px; font-size: 13px; font-weight: 600; color: var(--danger); text-align: center; }
+    .thumb { width: 80px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border); }
+  </style>
+</head>
+<body>
+
+  <!-- MÀN HÌNH ĐĂNG NHẬP -->
+  <section id="login-section">
+    <div class="login-card">
+      <h2>CTECH VR360 CMS</h2>
+      <p>Đăng nhập quản trị nội dung &amp; dữ liệu AI</p>
+      <form id="login-form">
+        <div class="form-group">
+          <label>Email quản trị</label>
+          <input type="email" id="login-email" placeholder="admin@ctech.edu.vn" required />
+        </div>
+        <div class="form-group">
+          <label>Mật khẩu</label>
+          <input type="password" id="login-password" placeholder="••••••••" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Đăng nhập</button>
+        <div id="login-error" class="status-msg"></div>
+      </form>
+    </div>
+  </section>
+
+  <!-- GIAO DIỆN QUẢN TRỊ -->
+  <section id="admin-section">
+    <header>
+      <h1>🌿 Quản trị Hệ thống VR Tour 360° &amp; Trợ lý ảo CTECH</h1>
+      <div class="header-actions">
+        <span id="admin-email-label"></span>
+        <a href="index.html" target="_blank" class="btn btn-outline btn-sm" style="text-decoration:none;">Xem Web VR</a>
+        <button id="logout-btn" class="btn btn-secondary btn-sm">Đăng xuất</button>
+      </div>
+    </header>
+
+    <div class="container">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="tab-majors">🎓 34 Ngành &amp; Học phí</button>
+        <button class="tab-btn" data-tab="tab-chatbot">🤖 Kịch bản Trợ lý ảo AI</button>
+        <button class="tab-btn" data-tab="tab-scenes">🌐 Điểm nhìn &amp; Phòng 360°</button>
+      </div>
+
+      <!-- TAB 1: NGÀNH ĐÀO TẠO & HỌC PHÍ -->
+      <div id="tab-majors" class="tab-panel active">
+        <div class="card">
+          <h3 id="major-form-title">Thêm ngành đào tạo mới</h3>
+          <form id="major-form" class="form-grid">
+            <input type="hidden" id="major-id" />
+            <div class="form-group">
+              <label>Mã ngành</label>
+              <input type="text" id="major-code" placeholder="VD: 6480201" />
+            </div>
+            <div class="form-group">
+              <label>Tên ngành *</label>
+              <input type="text" id="major-name" placeholder="VD: Công nghệ thông tin" required />
+            </div>
+            <div class="form-group">
+              <label>Khoa</label>
+              <input type="text" id="major-faculty" placeholder="VD: Khoa Công nghệ thông tin" />
+            </div>
+            <div class="form-group">
+              <label>Học phí</label>
+              <input type="text" id="major-fee" placeholder="VD: 6.500.000 VNĐ/kỳ" />
+            </div>
+            <div class="form-group">
+              <label>Thời gian đào tạo</label>
+              <input type="text" id="major-duration" placeholder="VD: 2.5 năm" />
+            </div>
+            <div class="form-group full">
+              <label>Mô tả ngắn / Cơ hội việc làm</label>
+              <textarea id="major-desc" placeholder="Nhập thông tin chi tiết để Trợ lý ảo AI tư vấn..."></textarea>
+            </div>
+            <div class="form-group full" style="flex-direction:row; gap:10px;">
+              <button type="submit" class="btn btn-primary">Lưu ngành học</button>
+              <button type="button" class="btn btn-secondary" onclick="resetMajorForm()">Hủy sửa</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Danh sách ngành đào tạo (<span id="majors-count">0</span>)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mã</th>
+                  <th>Tên ngành</th>
+                  <th>Khoa</th>
+                  <th>Học phí</th>
+                  <th>Thời gian</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="majors-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: KỊCH BẢN CHATBOT AI -->
+      <div id="tab-chatbot" class="tab-panel">
+        <div class="card">
+          <h3 id="chatbot-form-title">Thêm chủ đề / tri thức cho Trợ lý ảo CTECH</h3>
+          <form id="chatbot-form" class="form-grid">
+            <input type="hidden" id="cb-id" />
+            <div class="form-group">
+              <label>Mã chủ đề (không dấu) *</label>
+              <input type="text" id="cb-key" placeholder="VD: hoc_phi, ktx, he_9_cong" required />
+            </div>
+            <div class="form-group">
+              <label>Nhãn nút bấm nhanh</label>
+              <input type="text" id="cb-label" placeholder="VD: 💰 Học phí &amp; Học bổng" />
+            </div>
+            <div class="form-group">
+              <label>Thứ tự hiển thị</label>
+              <input type="number" id="cb-order" value="0" />
+            </div>
+            <div class="form-group">
+              <label>Hiển thị nút gợi ý nhanh?</label>
+              <select id="cb-quick">
+                <option value="true">Có (hiện nút bấm)</option>
+                <option value="false">Không (chỉ nạp tri thức nền AI)</option>
+              </select>
+            </div>
+            <div class="form-group full">
+              <label>Nội dung trả lời / Tri thức *</label>
+              <textarea id="cb-content" placeholder="Nhập đầy đủ nội dung AI sẽ trả lời cho thí sinh..." required></textarea>
+            </div>
+            <div class="form-group full" style="flex-direction:row; gap:10px;">
+              <button type="submit" class="btn btn-primary">Lưu kịch bản</button>
+              <button type="button" class="btn btn-secondary" onclick="resetChatbotForm()">Hủy sửa</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Danh sách tri thức &amp; nút bấm nhanh (<span id="chatbot-count">0</span>)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Thứ tự</th>
+                  <th>Mã</th>
+                  <th>Nút bấm nhanh</th>
+                  <th>Nội dung</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="chatbot-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: ĐIỂM NHÌN & PHÒNG HỌC 360° -->
+      <div id="tab-scenes" class="tab-panel">
+        <div class="card">
+          <h3 id="scene-form-title">Thêm điểm nhìn / phòng học 360° mới</h3>
+          <form id="scene-form" class="form-grid">
+            <div class="form-group">
+              <label>Mã cảnh (ID không dấu) *</label>
+              <input type="text" id="sc-id" placeholder="VD: n01-lab-ai-moi" required />
+            </div>
+            <div class="form-group">
+              <label>Thuộc khu vực *</label>
+              <select id="sc-group">
+                <option value="Flycam">Tổng Quan Trên Cao (Flycam)</option>
+                <option value="N01">Tòa N01</option>
+                <option value="N02">Tòa N02</option>
+                <option value="N03">Tòa N03</option>
+                <option value="N04">Tòa N04</option>
+                <option value="N05">Tòa N05</option>
+                <option value="QuangTruong">Quảng Trường CTECH</option>
+                <option value="SanBong">Khu Thể Chất &amp; Sân bóng</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Tên hiển thị (Tiếng Việt) *</label>
+              <input type="text" id="sc-name-vi" placeholder="VD: Phòng thực hành AI - Tòa N01" required />
+            </div>
+            <div class="form-group">
+              <label>Tên hiển thị (Tiếng Anh)</label>
+              <input type="text" id="sc-name-en" placeholder="VD: AI Practice Lab - Building N01" />
+            </div>
+            <div class="form-group">
+              <label>Tải ảnh 360° mới (.jpg / .webp)</label>
+              <input type="file" id="sc-file" accept="image/jpeg,image/png,image/webp" />
+            </div>
+            <div class="form-group">
+              <label>Hoặc link ảnh 360° trực tiếp</label>
+              <input type="url" id="sc-url" placeholder="Tự động điền sau khi chọn file..." />
+            </div>
+            <div class="form-group">
+              <label>Tọa độ X trên bản đồ (%)</label>
+              <input type="number" step="0.1" id="sc-map-x" placeholder="VD: 45.5" />
+            </div>
+            <div class="form-group">
+              <label>Tọa độ Y trên bản đồ (%)</label>
+              <input type="number" step="0.1" id="sc-map-y" placeholder="VD: 60.2" />
+            </div>
+            <div class="form-group full" style="flex-direction:row; gap:10px;">
+              <button type="submit" id="sc-submit-btn" class="btn btn-primary">Lưu điểm nhìn 360°</button>
+              <button type="button" class="btn btn-secondary" onclick="resetSceneForm()">Làm mới</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Danh sách điểm nhìn 360° trong CSDL (<span id="scenes-count">0</span>)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ảnh</th>
+                  <th>Mã cảnh</th>
+                  <th>Khu vực</th>
+                  <th>Tên Tiếng Việt</th>
+                  <th>Loại</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="scenes-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    const db = window.supabaseClient;
+    let majorsCache = [], chatbotCache = [], scenesCache = [];
+
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    // --- CHUYỂN TAB ---
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn, .tab-panel').forEach(el => el.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    // --- XÁC THỰC ADMIN ---
+    async function checkSession() {
+      const { data: { session } } = await db.auth.getSession();
+      if (session) {
+        document.getElementById('login-section').style.display = 'none';
+        document.getElementById('admin-section').style.display = 'block';
+        document.getElementById('admin-email-label').textContent = session.user.email;
+        loadAllData();
+      } else {
+        document.getElementById('login-section').style.display = 'flex';
+        document.getElementById('admin-section').style.display = 'none';
+      }
+    }
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const errBox = document.getElementById('login-error');
+      errBox.textContent = 'Đang đăng nhập...';
+
+      const { error } = await db.auth.signInWithPassword({ email, password });
+      if (error) {
+        errBox.textContent = 'Đăng nhập thất bại: Sai email hoặc mật khẩu!';
+      } else {
+        errBox.textContent = '';
+        checkSession();
+      }
+    });
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      await db.auth.signOut();
+      checkSession();
+    });
+
+    function loadAllData() {
+      loadMajors();
+      loadChatbot();
+      loadScenes();
+    }
+
+    // ================= 1. QUẢN LÝ NGÀNH & HỌC PHÍ =================
+    async function loadMajors() {
+      const { data, error } = await db.from('majors').select('*').order('id', { ascending: true });
+      if (error) return alert('Lỗi tải ngành học: ' + error.message);
+      majorsCache = data || [];
+      document.getElementById('majors-count').textContent = majorsCache.length;
+      document.getElementById('majors-tbody').innerHTML = majorsCache.map(m => `
+        <tr>
+          <td>${esc(m.code)}</td>
+          <td><strong>${esc(m.name)}</strong><br><small style="color:#6b7280">${esc(m.description).slice(0,80)}</small></td>
+          <td>${esc(m.faculty)}</td>
+          <td><span class="badge">${esc(m.tuition_fee)}</span></td>
+          <td>${esc(m.duration)}</td>
+          <td class="actions">
+            <button class="btn btn-secondary btn-sm" onclick="editMajor(${m.id})">Sửa</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteMajor(${m.id})">Xóa</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('major-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('major-id').value;
+      const payload = {
+        code: document.getElementById('major-code').value.trim(),
+        name: document.getElementById('major-name').value.trim(),
+        faculty: document.getElementById('major-faculty').value.trim(),
+        tuition_fee: document.getElementById('major-fee').value.trim(),
+        duration: document.getElementById('major-duration').value.trim(),
+        description: document.getElementById('major-desc').value.trim(),
+        updated_at: new Date().toISOString()
+      };
+      const res = id
+        ? await db.from('majors').update(payload).eq('id', id)
+        : await db.from('majors').insert(payload);
+
+      if (res.error) return alert('Lỗi lưu ngành: ' + res.error.message);
+      resetMajorForm();
+      loadMajors();
+    });
+
+    window.editMajor = (id) => {
+      const m = majorsCache.find(x => x.id === id);
+      if (!m) return;
+      document.getElementById('major-form-title').textContent = 'Chỉnh sửa ngành: ' + m.name;
+      document.getElementById('major-id').value = m.id;
+      document.getElementById('major-code').value = m.code || '';
+      document.getElementById('major-name').value = m.name || '';
+      document.getElementById('major-faculty').value = m.faculty || '';
+      document.getElementById('major-fee').value = m.tuition_fee || '';
+      document.getElementById('major-duration').value = m.duration || '';
+      document.getElementById('major-desc').value = m.description || '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.deleteMajor = async (id) => {
+      if (!confirm('Xóa ngành học này?')) return;
+      const { error } = await db.from('majors').delete().eq('id', id);
+      if (error) return alert('Lỗi xóa: ' + error.message);
+      loadMajors();
+    };
+
+    window.resetMajorForm = () => {
+      document.getElementById('major-form').reset();
+      document.getElementById('major-id').value = '';
+      document.getElementById('major-form-title').textContent = 'Thêm ngành đào tạo mới';
+    };
+
+    // ================= 2. QUẢN LÝ KỊCH BẢN CHATBOT AI =================
+    async function loadChatbot() {
+      const { data, error } = await db.from('chatbot_knowledge').select('*').order('sort_order', { ascending: true });
+      if (error) return alert('Lỗi tải chatbot: ' + error.message);
+      chatbotCache = data || [];
+      document.getElementById('chatbot-count').textContent = chatbotCache.length;
+      document.getElementById('chatbot-tbody').innerHTML = chatbotCache.map(c => `
+        <tr>
+          <td>${c.sort_order}</td>
+          <td><code>${esc(c.topic_key)}</code></td>
+          <td>${esc(c.button_label)} ${c.is_quick_reply ? '<span class="badge">Nút nhanh</span>' : ''}</td>
+          <td style="max-width:420px; white-space:pre-line;">${esc(c.answer_content).slice(0, 160)}${c.answer_content.length > 160 ? '...' : ''}</td>
+          <td class="actions">
+            <button class="btn btn-secondary btn-sm" onclick="editChatbot(${c.id})">Sửa</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteChatbot(${c.id})">Xóa</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('chatbot-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('cb-id').value;
+      const payload = {
+        topic_key: document.getElementById('cb-key').value.trim(),
+        button_label: document.getElementById('cb-label').value.trim(),
+        sort_order: parseInt(document.getElementById('cb-order').value || '0', 10),
+        is_quick_reply: document.getElementById('cb-quick').value === 'true',
+        answer_content: document.getElementById('cb-content').value.trim(),
+        updated_at: new Date().toISOString()
+      };
+      const res = id
+        ? await db.from('chatbot_knowledge').update(payload).eq('id', id)
+        : await db.from('chatbot_knowledge').insert(payload);
+
+      if (res.error) return alert('Lỗi lưu kịch bản: ' + res.error.message);
+      resetChatbotForm();
+      loadChatbot();
+    });
+
+    window.editChatbot = (id) => {
+      const c = chatbotCache.find(x => x.id === id);
+      if (!c) return;
+      document.getElementById('chatbot-form-title').textContent = 'Chỉnh sửa chủ đề: ' + c.topic_key;
+      document.getElementById('cb-id').value = c.id;
+      document.getElementById('cb-key').value = c.topic_key || '';
+      document.getElementById('cb-label').value = c.button_label || '';
+      document.getElementById('cb-order').value = c.sort_order ?? 0;
+      document.getElementById('cb-quick').value = String(c.is_quick_reply);
+      document.getElementById('cb-content').value = c.answer_content || '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.deleteChatbot = async (id) => {
+      if (!confirm('Xóa chủ đề chatbot này?')) return;
+      const { error } = await db.from('chatbot_knowledge').delete().eq('id', id);
+      if (error) return alert('Lỗi xóa: ' + error.message);
+      loadChatbot();
+    };
+
+    window.resetChatbotForm = () => {
+      document.getElementById('chatbot-form').reset();
+      document.getElementById('cb-id').value = '';
+      document.getElementById('chatbot-form-title').textContent = 'Thêm chủ đề / tri thức cho Trợ lý ảo CTECH';
+    };
+
+    // ================= 3. QUẢN LÝ ĐIỂM NHÌN 360° & UPLOAD ẢNH =================
+    async function loadScenes() {
+      const { data, error } = await db.from('scenes').select('*').order('building_group', { ascending: true });
+      if (error) return alert('Lỗi tải điểm nhìn: ' + error.message);
+      scenesCache = data || [];
+      document.getElementById('scenes-count').textContent = scenesCache.length;
+      document.getElementById('scenes-tbody').innerHTML = scenesCache.map(s => `
+        <tr>
+          <td>${s.image_url ? `<img src="${esc(s.image_url)}" class="thumb" />` : '—'}</td>
+          <td><code>${esc(s.id)}</code></td>
+          <td><span class="badge">${esc(s.building_group)}</span></td>
+          <td><strong>${esc(s.name_vi)}</strong><br><small style="color:#6b7280">${esc(s.name_en)}</small></td>
+          <td>${esc(s.image_type)}</td>
+          <td class="actions">
+            <button class="btn btn-secondary btn-sm" onclick="editScene('${esc(s.id)}')">Sửa</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteScene('${esc(s.id)}')">Xóa</button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('scene-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('sc-submit-btn');
+      btn.disabled = true;
+      btn.textContent = 'Đang lưu & tải ảnh...';
+
+      try {
+        const sceneId = document.getElementById('sc-id').value.trim();
+        let imageUrl = document.getElementById('sc-url').value.trim();
+        const file = document.getElementById('sc-file').files[0];
+
+        if (file) {
+          const ext = file.name.split('.').pop().toLowerCase();
+          const filePath = `scenes/${sceneId}-${Date.now()}.${ext}`;
+          const { error: uploadErr } = await db.storage.from('vr-media').upload(filePath, file, { upsert: true });
+          if (uploadErr) throw uploadErr;
+          const { data: pub } = db.storage.from('vr-media').getPublicUrl(filePath);
+          imageUrl = pub.publicUrl;
+        }
+
+        const payload = {
+          id: sceneId,
+          building_group: document.getElementById('sc-group').value,
+          name_vi: document.getElementById('sc-name-vi').value.trim(),
+          name_en: document.getElementById('sc-name-en').value.trim(),
+          image_type: imageUrl ? 'equirect' : 'tiles',
+          image_url: imageUrl || null,
+          map_x: document.getElementById('sc-map-x').value ? parseFloat(document.getElementById('sc-map-x').value) : null,
+          map_y: document.getElementById('sc-map-y').value ? parseFloat(document.getElementById('sc-map-y').value) : null
+        };
+
+        const { error } = await db.from('scenes').upsert(payload, { onConflict: 'id' });
+        if (error) throw error;
+
+        resetSceneForm();
+        loadScenes();
+        alert('Đã lưu điểm nhìn 360° thành công!');
+      } catch (err) {
+        alert('Có lỗi xảy ra: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Lưu điểm nhìn 360°';
+      }
+    });
+
+    window.editScene = (id) => {
+      const s = scenesCache.find(x => x.id === id);
+      if (!s) return;
+      document.getElementById('scene-form-title').textContent = 'Chỉnh sửa điểm nhìn: ' + s.name_vi;
+      document.getElementById('sc-id').value = s.id;
+      document.getElementById('sc-group').value = s.building_group || 'N01';
+      document.getElementById('sc-name-vi').value = s.name_vi || '';
+      document.getElementById('sc-name-en').value = s.name_en || '';
+      document.getElementById('sc-url').value = s.image_url || '';
+      document.getElementById('sc-map-x').value = s.map_x ?? '';
+      document.getElementById('sc-map-y').value = s.map_y ?? '';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.deleteScene = async (id) => {
+      if (!confirm('Xóa điểm nhìn 360° này?')) return;
+      const { error } = await db.from('scenes').delete().eq('id', id);
+      if (error) return alert('Lỗi xóa: ' + error.message);
+      loadScenes();
+    };
+
+    window.resetSceneForm = () => {
+      document.getElementById('scene-form').reset();
+      document.getElementById('scene-form-title').textContent = 'Thêm điểm nhìn / phòng học 360° mới';
+    };
+
+    checkSession();
+  </script>
+</body>
+</html>
