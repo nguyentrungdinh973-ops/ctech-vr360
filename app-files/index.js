@@ -480,6 +480,70 @@
  // Display the initial scene.
   switchScene(scenes[0]);
 
+  // Nạp thêm cảnh 360° dạng equirectangular từ Supabase mà vẫn giữ nguyên các cảnh tiles cũ
+  window.addEquirectScene = function(sceneConfig) {
+    if (!sceneConfig || !sceneConfig.id || !sceneConfig.image_url) return null;
+    var existing = findSceneById(sceneConfig.id);
+    if (existing) return existing;
+
+    var source = Marzipano.ImageUrlSource.fromString(sceneConfig.image_url);
+    var geometry = new Marzipano.EquirectGeometry([{ width: 4000 }]);
+    var limiter = Marzipano.RectilinearView.limit.traditional(4096, 100 * Math.PI / 180, 120 * Math.PI / 180);
+    var initialParams = { yaw: 0, pitch: 0, fov: 1.45 };
+    var view = new Marzipano.RectilinearView(initialParams, limiter);
+
+    var marzScene = viewer.createScene({
+      source: source,
+      geometry: geometry,
+      view: view,
+      pinFirstLevel: true
+    });
+
+    var sceneData = {
+      id: sceneConfig.id,
+      name: sceneConfig.name_vi || sceneConfig.name_en || sceneConfig.id,
+      initialViewParameters: initialParams,
+      linkHotspots: [],
+      infoHotspots: []
+    };
+
+    var sceneObj = {
+      data: sceneData,
+      scene: marzScene,
+      view: view
+    };
+    scenes.push(sceneObj);
+    if (data && Array.isArray(data.scenes)) {
+      data.scenes.push(sceneData);
+    }
+
+    var ul = document.querySelector('#sceneList .scenes');
+    if (ul && !document.querySelector('#sceneList .scene[data-id="' + sceneConfig.id + '"]')) {
+      var a = document.createElement('a');
+      a.href = 'javascript:void(0)';
+      a.className = 'scene';
+      a.setAttribute('data-id', sceneConfig.id);
+      var li = document.createElement('li');
+      li.className = 'text';
+      li.textContent = sceneData.name;
+      a.appendChild(li);
+      a.addEventListener('click', function() {
+        switchScene(sceneObj);
+        if (document.body.classList.contains('mobile')) {
+          hideSceneList();
+        }
+      });
+      ul.appendChild(a);
+    }
+
+    view.addEventListener('change', function() {
+      var yawDeg = (view.yaw() * 180) / Math.PI;
+      window.parent.postMessage({ type: 'MARZIPANO_RADAR_ROTATE', angle: yawDeg }, '*');
+    });
+
+    return sceneObj;
+  };
+
   // Bộ nhận lệnh vạn năng cho cả Thanh Menu và Chatbot CTECH
   window.switchMarzipanoById = function(sceneId) {
     if (!sceneId) return;

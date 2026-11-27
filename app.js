@@ -231,6 +231,9 @@ function ensureMarzipanoIframe() {
       }
 
       marzipanoReady = true;
+      if (typeof syncEquirectScenesToMarzipano === 'function') {
+        syncEquirectScenesToMarzipano();
+      }
       if (pendingMarzipanoSceneId) {
         triggerMarzipanoSceneInIframe(pendingMarzipanoSceneId);
         pendingMarzipanoSceneId = null;
@@ -1105,7 +1108,8 @@ async function callGeminiAI(userQuestion) {
   }
 
   const modelsToTry = ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-flash'];
-  const fullPromptText = `${CTECH_SYSTEM_PROMPT}\n\nCâu hỏi của người dùng: "${userQuestion}"`;
+  const dynamicCtx = window.DYNAMIC_CTECH_CONTEXT ? `\n\nDỮ LIỆU CẬP NHẬT MỚI NHẤT TỪ HỆ THỐNG:\n${window.DYNAMIC_CTECH_CONTEXT}` : '';
+  const fullPromptText = `${CTECH_SYSTEM_PROMPT}${dynamicCtx}\n\nCâu hỏi của người dùng: "${userQuestion}"`;
 
   for (const modelName of modelsToTry) {
     try {
@@ -1217,6 +1221,37 @@ function removeAccents(str) {
 function getLocalSmartFallback(rawInput) {
   const q = removeAccents(rawInput);
 
+  if (supabaseKnowledge.length > 0) {
+    const exactKb = supabaseKnowledge.find(k => {
+      const lbl = removeAccents(k.button_label || '');
+      const key = removeAccents(k.topic_key || '');
+      return (lbl && q === lbl) || (key && q === key);
+    });
+    if (exactKb && exactKb.answer_content) {
+      return formatSupabaseKnowledgeReply(exactKb);
+    }
+  }
+
+  if (supabaseMajors.length > 0 && !q.includes('34 nganh') && !q.includes('cac nganh') && !q.includes('cac khoa')) {
+    const matchedMajor = supabaseMajors.find(m => {
+      const mName = removeAccents(m.name || '');
+      const mCode = removeAccents(m.code || '');
+      return (mName && mName.length >= 4 && q.includes(mName)) || (mCode && mCode.length >= 3 && q.includes(mCode));
+    });
+    if (matchedMajor) {
+      return {
+        text: `🎓 <b>Ngành ${matchedMajor.name}</b>${matchedMajor.code ? ` (Mã: <b>${matchedMajor.code}</b>)` : ''}:<br>` +
+              `• <b>Khoa:</b> ${matchedMajor.faculty || 'CTECH'}<br>` +
+              `• <b>Học phí:</b> ${matchedMajor.tuition_fee || 'Liên hệ Tuyển sinh'}<br>` +
+              `• <b>Thời gian đào tạo:</b> ${matchedMajor.duration || '2,5 – 3 năm'}` +
+              (matchedMajor.description ? `<br>• <b>Mô tả:</b> ${matchedMajor.description}` : ''),
+        scene: 'n01',
+        marzId: '3-phng-cng-tc-tuyn-sinh',
+        btnText: 'Đi tới Phòng Tư Vấn Tuyển Sinh (Tòa N01)'
+      };
+    }
+  }
+
   // -----------------------------------------------------------------------
   // BƯỚC A: PHÁT HIỆN NẾU NGƯỜI DÙNG HỎI NHIỀU SỐ PHÒNG CÙNG LÚC (VD: "102 và 106")
   // -----------------------------------------------------------------------
@@ -1309,6 +1344,23 @@ function getLocalSmartFallback(rawInput) {
     q.includes('学部') || q.includes('学科') || q.includes('専攻') ||
     q.includes('학부') || q.includes('학과') || q.includes('전공')
   ) {
+    if (supabaseMajors.length > 0) {
+      const grouped = {};
+      supabaseMajors.forEach(m => {
+        const fac = m.faculty || 'Ngành đào tạo CTECH';
+        if (!grouped[fac]) grouped[fac] = [];
+        grouped[fac].push(`<b>${m.name}</b> (${m.tuition_fee || 'Liên hệ'})`);
+      });
+      const listHtml = Object.keys(grouped)
+        .map((fac, idx) => `${idx + 1}. <b>${fac}:</b> ${grouped[fac].join(', ')}.`)
+        .join('<br>');
+      return {
+        text: `🎓 <b>CTECH hiện đào tạo ${supabaseMajors.length} ngành nghề trọng điểm (cập nhật từ hệ thống):</b><br>${listHtml}`,
+        scene: 'n01',
+        marzId: '3-phng-cng-tc-tuyn-sinh',
+        btnText: 'Đi tới Phòng Tư Vấn Tuyển Sinh & HSSV (Tòa N01)'
+      };
+    }
     return {
       text: '🎓 <b>CTECH đào tạo 34 ngành nghề trọng điểm thuộc 5 Khoa:</b><br>' +
             '1. <b>Khoa CNTT:</b> Công nghệ thông tin, Lập trình, Thiết kế đồ họa (P.105 N03 & N04), Quản trị mạng (Tòa N01).<br>' +
@@ -1328,6 +1380,17 @@ function getLocalSmartFallback(rawInput) {
     q.includes('学費') || q.includes('授業料') || q.includes('奨学金') ||
     q.includes('학비') || q.includes('등록금') || q.includes('장학금')
   ) {
+
+    if (supabaseMajors.length > 0) {
+      const feeLines = supabaseMajors.slice(0, 12).map(m => `• <b>${m.name}:</b> ${m.tuition_fee || 'Liên hệ'} (${m.duration || '2.5 - 3 năm'})`).join('<br>');
+      const moreNote = supabaseMajors.length > 12 ? `<br><i>...và ${supabaseMajors.length - 12} ngành khác.</i>` : '';
+      return {
+        text: `💰 <b>Thông tin Học phí cập nhật tại CTECH:</b><br>${feeLines}${moreNote}<br>• <b>Địa điểm làm thủ tục:</b> <b>Phòng Kế toán – Tầng 2 Tòa N05</b>.`,
+        scene: 'n05',
+        marzId: '27-phng-gio-vin-k-ton-o-to',
+        btnText: 'Đi vào Phòng Kế Toán - Học Bổng (Tầng 2 Tòa N05)'
+      };
+    }
     return {
       text: '💰 <b>Thông tin Học phí & Chính sách Học bổng tại CTECH:</b><br>' +
             '• <b>Học phí:</b> Thu theo tín chỉ với mức ưu đãi, ổn định trong suốt khóa học. Học sinh tốt nghiệp THCS học hệ 9+ được miễn 100% học phí trung cấp nghề theo quy định Nhà nước.<br>' +
@@ -1868,6 +1931,35 @@ function getLocalSmartFallback(rawInput) {
     };
   }
 
+  if (supabaseEquirectScenes.length > 0) {
+    const matchedEquirect = supabaseEquirectScenes.find(s => {
+      const nVi = removeAccents(s.name_vi || '');
+      const nEn = removeAccents(s.name_en || '');
+      const sId = removeAccents(s.id || '');
+      return (nVi && q.includes(nVi)) || (nEn && q.includes(nEn)) || (sId && q.includes(sId));
+    });
+    if (matchedEquirect) {
+      const targetKey = SUPABASE_GROUP_TO_SCENE[matchedEquirect.building_group] || 'campus';
+      const displayName = matchedEquirect.name_vi || matchedEquirect.name_en || matchedEquirect.id;
+      return {
+        text: `📍 <b>${displayName}</b> (Phòng 360° mới cập nhật)`,
+        scene: targetKey,
+        marzId: matchedEquirect.id,
+        btnText: 'Đi vào ' + displayName
+      };
+    }
+  }
+
+  if (supabaseKnowledge.length > 0) {
+    const partialKb = supabaseKnowledge.find(k => {
+      const lbl = removeAccents(k.button_label || '');
+      return lbl && lbl.length >= 4 && (q.includes(lbl) || lbl.includes(q));
+    });
+    if (partialKb && partialKb.answer_content) {
+      return formatSupabaseKnowledgeReply(partialKb);
+    }
+  }
+
   return {
     isDefaultFallback: true,
     text: `🏫 <b>Sơ đồ chi tiết 5 tòa nhà & số phòng CTECH (cho câu hỏi <i>"${rawInput}"</i>):</b><br>` +
@@ -1886,7 +1978,144 @@ window.sendQuickQuestion = sendQuickQuestion;
 window.handleChatSubmit = handleChatSubmit;
 window.getCTECHBotResponse = getLocalSmartFallback;
 
+let supabaseMajors = [];
+let supabaseKnowledge = [];
+let supabaseEquirectScenes = [];
+
+const SUPABASE_GROUP_TO_SCENE = {
+  Flycam: 'overview',
+  N01: 'n01',
+  N02: 'n02',
+  N03: 'n03',
+  N04: 'n04',
+  N05: 'n05',
+  QuangTruong: 'square',
+  SanBong: 'sports'
+};
+
+function renderChatbotQuickChips(knowledgeList) {
+  const container = document.getElementById('chatbot-quick-chips');
+  if (!container) return;
+  const quickItems = (knowledgeList || []).filter(k => k.is_quick_reply);
+  if (quickItems.length === 0) return;
+
+  container.innerHTML = '';
+  quickItems.forEach(item => {
+    const label = item.button_label || item.topic_key || '';
+    if (!label) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chat-chip';
+    btn.textContent = label;
+    btn.onclick = () => sendQuickQuestion(label);
+    container.appendChild(btn);
+  });
+}
+
+function syncEquirectScenesToMarzipano() {
+  if (!marzipanoReady || !marzipanoFrame || !supabaseEquirectScenes.length) return;
+  try {
+    const win = marzipanoFrame.contentWindow;
+    if (win && typeof win.addEquirectScene === 'function') {
+      supabaseEquirectScenes.forEach(sc => win.addEquirectScene(sc));
+    }
+  } catch (e) {}
+}
+
+function mergeSupabaseScenesIntoMenu(equirectScenes) {
+  if (!Array.isArray(equirectScenes) || equirectScenes.length === 0 || typeof SCENES !== 'object') return;
+  let updated = false;
+
+  equirectScenes.forEach(s => {
+    if (!s || !s.id || !s.image_url) return;
+    const targetKey = SUPABASE_GROUP_TO_SCENE[s.building_group] || 'campus';
+    const sceneObj = SCENES[targetKey];
+    if (!sceneObj) return;
+
+    if (!Array.isArray(sceneObj.subItems)) {
+      sceneObj.subItems = [];
+    }
+
+    const exists = sceneObj.subItems.some(sub => sub.marzipanoId === s.id);
+    if (!exists) {
+      const viName = s.name_vi || s.name_en || s.id;
+      const enName = s.name_en || viName;
+      sceneObj.subItems.push({
+        label: { vi: viName, en: enName, ja: enName, ko: enName },
+        marzipanoId: s.id,
+        isEquirect: true,
+        imageUrl: s.image_url
+      });
+      MARZIPANO_NAME_OVERRIDES[s.id] = viName;
+      updated = true;
+    }
+  });
+
+  if (updated) {
+    renderSidebarMenu();
+  }
+}
+
+async function loadSupabaseData() {
+  const db = window.supabaseClient;
+  if (!db) return;
+
+  try {
+    const [majorsRes, knowledgeRes, scenesRes] = await Promise.allSettled([
+      db.from('majors').select('*').order('id', { ascending: true }),
+      db.from('chatbot_knowledge').select('*').order('sort_order', { ascending: true }),
+      db.from('scenes').select('*').eq('image_type', 'equirect')
+    ]);
+
+    if (majorsRes.status === 'fulfilled' && !majorsRes.value.error && Array.isArray(majorsRes.value.data)) {
+      supabaseMajors = majorsRes.value.data.filter(m => m.is_active !== false);
+    }
+
+    if (knowledgeRes.status === 'fulfilled' && !knowledgeRes.value.error && Array.isArray(knowledgeRes.value.data)) {
+      supabaseKnowledge = knowledgeRes.value.data;
+      renderChatbotQuickChips(supabaseKnowledge);
+    }
+
+    if (scenesRes.status === 'fulfilled' && !scenesRes.value.error && Array.isArray(scenesRes.value.data)) {
+      supabaseEquirectScenes = scenesRes.value.data.filter(s => s && s.id && s.image_url);
+      mergeSupabaseScenesIntoMenu(supabaseEquirectScenes);
+      syncEquirectScenesToMarzipano();
+    }
+
+    const majorsText = supabaseMajors
+      .map(m => `- ${m.name}${m.code ? ` (${m.code})` : ''}: Khoa ${m.faculty || 'CTECH'}, Học phí ${m.tuition_fee || 'Liên hệ'}, Thời gian ${m.duration || '2.5 - 3 năm'}`)
+      .join('\n');
+    const knowledgeText = supabaseKnowledge
+      .map(k => `[${k.button_label || k.topic_key}]: ${k.answer_content || ''}`)
+      .join('\n');
+
+    window.DYNAMIC_CTECH_CONTEXT = [
+      majorsText ? `Danh sách ngành và học phí mới nhất:\n${majorsText}` : '',
+      knowledgeText ? `Thông tin tri thức bổ sung:\n${knowledgeText}` : ''
+    ].filter(Boolean).join('\n\n');
+  } catch (err) {
+    console.warn('Không thể tải dữ liệu Supabase, đang dùng dữ liệu mặc định:', err);
+  }
+}
+
+function formatSupabaseKnowledgeReply(item) {
+  let raw = (item.answer_content || '').replace(/\n/g, '<br>');
+  let detectedScene = 'overview';
+  const sceneMatch = raw.match(/\[SCENE:\s*([a-z0-9_]+)\s*\]/i);
+  if (sceneMatch && sceneMatch[1]) {
+    const candidate = sceneMatch[1].toLowerCase();
+    if (SCENES[candidate]) detectedScene = candidate;
+    raw = raw.replace(sceneMatch[0], '').trim();
+  }
+  return {
+    text: raw,
+    scene: detectedScene,
+    btnText: SCENE_BUTTON_NAMES[detectedScene] || 'Xem trên bản đồ 360°'
+  };
+}
+
 window.addEventListener('DOMContentLoaded', () => {
+  loadSupabaseData();
   renderSidebarMenu();
   updateTextsForCurrentLanguage();
 });
