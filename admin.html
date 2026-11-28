@@ -6,6 +6,7 @@
   <title>CTECH VR360 - Trang Quản Trị CMS</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="data.js?v=99"></script>
   <style>
     :root {
       --primary: #15803d;
@@ -250,6 +251,12 @@
         <div class="card">
           <h3 id="scene-form-title">Thêm điểm nhìn / phòng học 360° mới</h3>
           <form id="scene-form" class="form-grid">
+            <div class="form-group full">
+              <label>Chọn nhanh cảnh 360° có sẵn để đổi ảnh (tùy chọn — bỏ qua nếu thêm phòng mới)</label>
+              <select id="sc-preset">
+                <option value="">-- Tạo phòng mới hoặc chọn một cảnh cũ để đổi ảnh --</option>
+              </select>
+            </div>
             <div class="form-group">
               <label>Mã cảnh (ID không dấu) *</label>
               <input type="text" id="sc-id" placeholder="VD: n01-lab-ai-moi" required />
@@ -363,13 +370,13 @@
         errBox.textContent = 'Đăng nhập thất bại: Sai email hoặc mật khẩu!';
       } else {
         errBox.textContent = '';
-        checkSession();
+    checkSession();
       }
     });
 
     document.getElementById('logout-btn').addEventListener('click', async () => {
       await db.auth.signOut();
-      checkSession();
+    checkSession();
     });
 
     function loadAllData() {
@@ -605,6 +612,55 @@
       document.getElementById('scene-form-title').textContent = 'Thêm điểm nhìn / phòng học 360° mới';
     };
 
+    const SCENE_KEY_TO_GROUP = {
+      campus: 'Flycam',
+      n01: 'N01',
+      n02: 'N02',
+      n03: 'N03',
+      n04: 'N04',
+      n05: 'N05',
+      square: 'QuangTruong',
+      sports: 'SanBong'
+    };
+
+    function initPresetScenesDropdown() {
+      const presetEl = document.getElementById('sc-preset');
+      if (!presetEl || typeof SCENES !== 'object') return;
+      Object.keys(SCENE_KEY_TO_GROUP).forEach(key => {
+        const sc = SCENES[key];
+        if (!sc || !Array.isArray(sc.subItems)) return;
+        const groupVal = SCENE_KEY_TO_GROUP[key];
+        const optGroup = document.createElement('optgroup');
+        optGroup.label = (sc.menu && sc.menu.vi) || groupVal;
+        sc.subItems.forEach(sub => {
+          if (!sub.marzipanoId) return;
+          const opt = document.createElement('option');
+          opt.value = JSON.stringify({
+            id: sub.marzipanoId,
+            group: groupVal,
+            vi: (sub.label && sub.label.vi) || sub.marzipanoId,
+            en: (sub.label && sub.label.en) || ''
+          });
+          opt.textContent = `${sub.label?.vi || sub.marzipanoId} (${sub.marzipanoId})`;
+          optGroup.appendChild(opt);
+        });
+        presetEl.appendChild(optGroup);
+      });
+
+      presetEl.addEventListener('change', () => {
+        if (!presetEl.value) return;
+        try {
+          const item = JSON.parse(presetEl.value);
+          document.getElementById('sc-id').value = item.id;
+          document.getElementById('sc-group').value = item.group;
+          document.getElementById('sc-name-vi').value = item.vi;
+          document.getElementById('sc-name-en').value = item.en;
+          document.getElementById('scene-form-title').textContent = 'Đổi ảnh cảnh có sẵn: ' + item.vi;
+        } catch (e) {}
+      });
+    }
+
+    initPresetScenesDropdown();
     checkSession();
   </script>
 </body>

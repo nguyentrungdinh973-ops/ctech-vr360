@@ -480,17 +480,20 @@
  // Display the initial scene.
   switchScene(scenes[0]);
 
-  // Nạp thêm cảnh 360° dạng equirectangular từ Supabase mà vẫn giữ nguyên các cảnh tiles cũ
+  // Nạp mới hoặc thay thế ảnh cảnh 360° dạng equirectangular từ Supabase
   window.addEquirectScene = function(sceneConfig) {
     if (!sceneConfig || !sceneConfig.id || !sceneConfig.image_url) return null;
     var existing = findSceneById(sceneConfig.id);
-    if (existing) return existing;
 
     var source = Marzipano.ImageUrlSource.fromString(sceneConfig.image_url);
     var geometry = new Marzipano.EquirectGeometry([{ width: 4000 }]);
     var limiter = Marzipano.RectilinearView.limit.traditional(4096, 100 * Math.PI / 180, 120 * Math.PI / 180);
-    var initialParams = { yaw: 0, pitch: 0, fov: 1.45 };
-    var view = new Marzipano.RectilinearView(initialParams, limiter);
+    var initialParams = (existing && existing.data && existing.data.initialViewParameters)
+      ? existing.data.initialViewParameters
+      : { yaw: 0, pitch: 0, fov: 1.45 };
+    var view = (existing && existing.view)
+      ? existing.view
+      : new Marzipano.RectilinearView(initialParams, limiter);
 
     var marzScene = viewer.createScene({
       source: source,
@@ -498,6 +501,37 @@
       view: view,
       pinFirstLevel: true
     });
+
+    if (existing) {
+      if (Array.isArray(existing.data.linkHotspots)) {
+        existing.data.linkHotspots.forEach(function(hotspot) {
+          var element = createLinkHotspotElement(hotspot);
+          marzScene.hotspotContainer().createHotspot(element, { yaw: hotspot.yaw, pitch: hotspot.pitch });
+        });
+      }
+      if (Array.isArray(existing.data.infoHotspots)) {
+        existing.data.infoHotspots.forEach(function(hotspot) {
+          var element = createInfoHotspotElement(hotspot);
+          marzScene.hotspotContainer().createHotspot(element, { yaw: hotspot.yaw, pitch: hotspot.pitch });
+        });
+      }
+
+      if (sceneConfig.name_vi || sceneConfig.name_en) {
+        existing.data.name = sceneConfig.name_vi || sceneConfig.name_en;
+        var existingTextEl = document.querySelector('#sceneList .scene[data-id="' + sceneConfig.id + '"] .text');
+        if (existingTextEl) {
+          existingTextEl.textContent = existing.data.name;
+        }
+      }
+
+      var currentActiveEl = document.querySelector('#sceneList .scene.current');
+      var wasActive = currentActiveEl && currentActiveEl.getAttribute('data-id') === sceneConfig.id;
+      existing.scene = marzScene;
+      if (wasActive) {
+        switchScene(existing);
+      }
+      return existing;
+    }
 
     var sceneData = {
       id: sceneConfig.id,

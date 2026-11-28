@@ -2036,8 +2036,17 @@ function mergeSupabaseScenesIntoMenu(equirectScenes) {
       sceneObj.subItems = [];
     }
 
-    const exists = sceneObj.subItems.some(sub => sub.marzipanoId === s.id);
-    if (!exists) {
+    const existingSub = sceneObj.subItems.find(sub => sub.marzipanoId === s.id);
+    if (existingSub) {
+      if (s.name_vi) {
+        existingSub.label.vi = s.name_vi;
+        MARZIPANO_NAME_OVERRIDES[s.id] = s.name_vi;
+      }
+      if (s.name_en) existingSub.label.en = s.name_en;
+      existingSub.isEquirect = true;
+      existingSub.imageUrl = s.image_url;
+      updated = true;
+    } else if (!existingSub) {
       const viName = s.name_vi || s.name_en || s.id;
       const enName = s.name_en || viName;
       sceneObj.subItems.push({
